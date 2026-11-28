@@ -1,0 +1,903 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Даша ловит мокриц</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; background: #27443a; overflow: hidden; touch-action: none;
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .screen { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(18, 36, 28, .58); z-index: 5; padding: 16px; box-sizing: border-box; }
+  .screen.on { display: flex; }
+  .card { background: #fffaf0; border-radius: 22px; max-width: 360px; width: 100%; padding: 20px 20px 18px;
+    box-sizing: border-box; box-shadow: 0 18px 40px rgba(0,0,0,.35); color: #253229; text-align: center;
+    max-height: 100%; overflow: auto; touch-action: pan-y; }
+  .ava { width: 96px; height: 96px; border-radius: 50%; margin: 0 auto; overflow: hidden; background: #cfe3cf;
+    border: 4px solid #f2c14e; }
+  .ava img { width: 124%; margin-left: -12%; margin-top: 2%; display: block; }
+  h1 { font-size: 28px; line-height: 1.05; margin: 12px 0 6px; font-weight: 900; color: #24452f; letter-spacing: -.5px; }
+  h2 { font-size: 20px; line-height: 1.28; margin: 8px 0 10px; color: #24452f; }
+  p { font-size: 15px; line-height: 1.4; margin: 8px 0; }
+  .greet { font-weight: 700; color: #2f6b45; }
+  .hint { font-size: 13px; color: #5d6b60; }
+  .secrets { font-size: 13px; color: #8a6a22; font-weight: 700; }
+  button { display: block; width: 100%; margin-top: 14px; padding: 14px; border: 0; border-radius: 14px;
+    background: #2f6b45; color: #fff; font-size: 17px; font-weight: 800; cursor: pointer; font-family: inherit; }
+  button.ghost { background: transparent; color: #2f6b45; border: 2px solid #2f6b45; margin-top: 8px; padding: 11px; }
+  .label { font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: #8a6a22; font-weight: 800; }
+  .score b { display: block; font-size: 22px; font-weight: 900; color: #24452f; }
+  .score small { display: block; font-size: 13px; color: #5d6b60; margin-top: 3px; }
+  .score small.rec { color: #c0392b; font-weight: 800; }
+  .sec-title { margin-top: 12px; font-size: 13px; font-weight: 800; color: #8a6a22; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 8px 0 4px; }
+  .chip { font-size: 12px; padding: 5px 9px; border-radius: 999px; background: #e3efe0; color: #24452f; font-weight: 700; }
+  .chip.off { background: #eee8da; color: #ab9f86; }
+  .tip { font-size: 13px; color: #5d6b60; font-style: italic; }
+  .bday { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: #24452f; color: #f7ecd0; font-size: 14px; line-height: 1.42; }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div id="menu" class="screen on">
+  <div class="card">
+    <div class="ava"><img src="head.png" alt=""></div>
+    <h1>Даша ловит мокриц</h1>
+    <p class="greet" id="greet"></p>
+    <p>Мокрицы скатываются с полок клубочком. Лови их банкой, пока не сбежали под шкаф. Три беглянки, и игра окончена.</p>
+    <p class="hint">Жми в углы экрана или на кнопки внизу. На компьютере: Q, A, P, L или стрелки.</p>
+    <p class="secrets" id="menuSecrets"></p>
+    <button id="startBtn">Начать</button>
+  </div>
+</div>
+
+<div id="over" class="screen">
+  <div class="card">
+    <div class="label">Вердикт Дарьи Андреевны</div>
+    <h2 id="verdict"></h2>
+    <div class="score"><b id="ovScore"></b><small id="ovJar"></small><small id="ovBest"></small></div>
+    <div class="sec-title" id="secTitle"></div>
+    <div class="chips" id="chips"></div>
+    <p class="tip" id="tip"></p>
+    <div class="bday">Даша, с днём рождения! Пусть мокрицы будут сытыми, растения зелёными, кровать мягкой, а разговоры такими же длинными и интересными. Любим 💚</div>
+    <button id="againBtn">Ещё раз</button>
+    <button id="closeBtn" class="ghost" style="display:none">Закрыть</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+const W = 400, H = 720, FLOOR_Y = 560, PANEL_Y = 604;
+const FF = '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif';
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+const tgw = (window.Telegram && window.Telegram.WebApp) || null;
+const inTG = !!(tgw && tgw.initData);
+const headImg = new Image(); headImg.src = 'head.png';
+
+let dpr = 1, scale = 1, offX = 0, offY = 0, vw = 0, vh = 0, T = 0;
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 3);
+  vw = window.innerWidth; vh = window.innerHeight;
+  cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr);
+  scale = Math.min(vw / W, vh / H);
+  offX = (vw - W * scale) / 2; offY = (vh - H * scale) / 2;
+}
+resize();
+window.addEventListener('resize', resize);
+
+const rand = (a, b) => a + Math.random() * (b - a);
+const dist = (x1, y1, x2, y2) => Math.hypot(x1 - x2, y1 - y2);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, k) => a + (b - a) * k;
+function plural(n, f) { const m = n % 100, k = n % 10; if (m > 10 && m < 20) return f[2]; if (k === 1) return f[0]; if (k > 1 && k < 5) return f[1]; return f[2]; }
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+};
+let best = +store.get('dlm_best', 0) || 0;
+let found = new Set();
+try { found = new Set(JSON.parse(store.get('dlm_secrets', '[]'))); } catch (e) {}
+let muted = store.get('dlm_mute', '0') === '1';
+
+const SECRETS = [
+  ['talk', 'Разговор на минутку', 'Иногда Даше пишут "на минутку". Просто продолжай играть.'],
+  ['bed', 'Даша прилегла', 'Если долго ничего не нажимать, Даша найдёт себе занятие.'],
+  ['opinion', 'Мнение Даши', 'У Даши есть мнение. Тапни по ней.'],
+  ['gold', 'Золотая мокрица', 'Бывают очень редкие мокрицы. Не упусти.'],
+  ['can', 'Полив', 'Растениям тоже иногда кое-что нужно. Лови всё, что катится.'],
+  ['problem', 'Проблема? Решение!', 'Красное лучше не пропускать. Даша знает, что с ним делать.'],
+  ['interview', 'Собеседование', 'Набери 30 очков. Кто-то придёт устраиваться.'],
+  ['spider', 'Бывший паук', 'Сверху иногда кто-то спускается. Тапни по нему.'],
+  ['lizard', 'Бывшая ящерица', 'По полу иногда пробегает старый знакомый. Тапни по нему.'],
+];
+const OPINIONS = [
+  'Честно? Можно ловить быстрее.',
+  'У меня есть мнение. Даже два.',
+  'Сейчас коротко расскажу. Минут на сорок.',
+  'Я бы сейчас полежала.',
+  'Мокрицы, кстати, не насекомые. Они ракообразные.',
+  'У мокрицы 14 ног. И все в деле.',
+  'Это решается. Смотри.',
+  'Красиво ловишь. Почти как я.',
+  'Не отвлекай, я мокриц считаю.',
+];
+for (let i = OPINIONS.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [OPINIONS[i], OPINIONS[j]] = [OPINIONS[j], OPINIONS[i]]; }
+const TALK_LINES = ['Конечно! Короче, слушай.', 'Это была предыстория.', 'Сейчас будет самое интересное.', 'А, и ещё одно.', 'Так, о чём я? А, да.'];
+const MISS_LINES = ['Ну вот. Под шкаф.', 'Сбежала. Найдём потом.', 'Эта была самая шустрая.'];
+const TALK_DUR = 8.6;
+
+/* ---------- геометрия полок ---------- */
+const LANES = [];
+for (const side of [-1, 1]) for (const level of [0, 1]) {
+  const dy = level * 150, mx = x => side < 0 ? x : W - x;
+  const P0 = { x: mx(56), y: 172 + dy }, P1 = { x: mx(106), y: 214 + dy };
+  const len = Math.hypot(P1.x - P0.x, P1.y - P0.y), d = { x: (P1.x - P0.x) / len, y: (P1.y - P0.y) / len };
+  const n = side < 0 ? { x: d.y, y: -d.x } : { x: -d.y, y: d.x };
+  const S = { x: P0.x + n.x * 13, y: P0.y + n.y * 13 }, E = { x: P1.x + n.x * 13, y: P1.y + n.y * 13 };
+  const J = { x: E.x - side * 8, y: E.y + 28 };
+  LANES.push({ side, level, P0, P1, n, S, E, J, pot: { x: mx(30), y: 130 + dy }, slope: Math.atan2(d.y, d.x) });
+}
+const BTN = [[60, 634], [60, 690], [340, 634], [340, 690]];
+
+const PATTERN = [];
+(function () { let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let y = -220; y < 540; y += 46) for (let x = -120; x < 520; x += 46) PATTERN.push({ x: x + r() * 24, y: y + r() * 24, r: r() * 3 }); })();
+
+/* ---------- звук и вибрация ---------- */
+let AC = null;
+function ac() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+  if (AC && AC.state === 'suspended') AC.resume();
+  return AC;
+}
+function tone(freq, dur, type, vol, slide, delay) {
+  if (muted) return; const a = ac(); if (!a) return;
+  const t0 = a.currentTime + (delay || 0), o = a.createOscillator(), g = a.createGain();
+  o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t0);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), t0 + dur);
+  g.gain.setValueAtTime(vol || 0.08, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g).connect(a.destination); o.start(t0); o.stop(t0 + dur + 0.02);
+}
+const SND = {
+  catch() { tone(600 + Math.random() * 90, 0.08, 'triangle', 0.09); },
+  gold() { [660, 880, 1180].forEach((f, i) => tone(f, 0.12, 'triangle', 0.08, 0, i * 0.07)); },
+  miss() { tone(230, 0.32, 'sawtooth', 0.05, -130); },
+  secret() { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.15, 'sine', 0.07, 0, i * 0.08)); },
+  talk() { tone(440, 0.08, 'sine', 0.06); tone(560, 0.08, 'sine', 0.06, 0, 0.11); },
+  soft() { tone(330, 0.06, 'sine', 0.04); },
+};
+function hap(kind) {
+  if (!inTG) return;
+  try { const h = tgw.HapticFeedback; if (kind === 'light' || kind === 'medium' || kind === 'heavy') h.impactOccurred(kind); else h.notificationOccurred(kind); } catch (e) {}
+}
+
+/* ---------- состояние ---------- */
+let mode = 'menu', G = null;
+function newGame() {
+  G = {
+    score: 0, esc: 0, jar: 0, lane: 1, items: [], floats: [], t: 0, it: 0, nextSpawn: 0.9, lastArrive: -9,
+    talk: null, nextTalk: rand(16, 24), spider: null, nextSpider: rand(25, 38), lizard: null, nextLizard: rand(40, 58),
+    bloom: 0, lastInput: 0, interviewAt: 30, pendingInterview: false, cut: null, say: null, banner: null, toast: null,
+    streak: 0, headTaps: 0, opIdx: 0, jarWob: 0, overAt: 0, bed: null,
+  };
+}
+newGame();
+
+function say(text, dur) { G.say = { text, until: T + (dur || 2.2) }; }
+function setBanner(title, sub, dur) { G.banner = { title, sub, until: T + dur }; }
+function addFloat(text, x, y, color) { G.floats.push({ text, x, y, life: 1.2, color: color || '#24452f' }); }
+function unlock(id) {
+  if (found.has(id)) return;
+  found.add(id); store.set('dlm_secrets', JSON.stringify([...found]));
+  const s = SECRETS.find(x => x[0] === id);
+  G.toast = { text: 'Сюрприз найден: ' + s[1] + ' (' + found.size + '/' + SECRETS.length + ')', until: T + 2.8 };
+  SND.secret(); hap('success');
+}
+function addScore(p) {
+  G.score += p;
+  if (G.score >= G.interviewAt) { G.interviewAt += 30; G.pendingInterview = true; }
+}
+
+function pathPos(L, u) {
+  const POP = 0.18;
+  if (u < POP) { const k = u / POP; return { x: lerp(L.pot.x, L.S.x, k), y: lerp(L.pot.y, L.S.y, k) - 26 * Math.sin(Math.PI * k) }; }
+  const k = (u - POP) / (1 - POP); return { x: lerp(L.S.x, L.E.x, k), y: lerp(L.S.y, L.E.y, k) };
+}
+function pickType() {
+  const s = G.score;
+  if (s >= 6 && !found.has('gold') && !G.forcedGold) { G.forcedGold = 1; return 'gold'; }
+  if (s >= 10 && !found.has('can') && !G.forcedCan) { G.forcedCan = 1; return 'can'; }
+  if (s >= 15 && !found.has('problem') && !G.forcedProblem) { G.forcedProblem = 1; return 'problem'; }
+  const r = Math.random();
+  if (s >= 6 && r < 0.04) return 'gold';
+  if (s >= 10 && r < 0.075 && G.bloom <= 0 && !G.items.some(i => i.type === 'can')) return 'can';
+  if (s >= 15 && r < 0.11) return 'problem';
+  return 'louse';
+}
+function spawnItem(dur) {
+  const lane = Math.floor(Math.random() * 4), L = LANES[lane];
+  G.items.push({ type: pickType(), lane, u: 0, dur, state: 'roll', x: L.pot.x, y: L.pot.y, ang: 0, rot: 0, vx: 0, vy: 0, dir: L.side, legT: 0, life: 0 });
+}
+
+function catchItem(it) {
+  const L = LANES[it.lane];
+  it.state = 'drop'; it.k = 0; it.fx = it.x; it.fy = it.y;
+  let pts = 1;
+  if (it.type === 'gold') { pts = 5; addFloat('Редкий экземпляр!', L.J.x, L.J.y - 50, '#a57a00'); say('Редкий экземпляр. Узнаю себя.'); unlock('gold'); SND.gold(); hap('success'); }
+  else if (it.type === 'can') { pts = 2; G.bloom = 12; addFloat('Полила! Очки ×2', L.J.x, L.J.y - 50, '#1d7fb0'); say('Полила. Растения довольны, я тоже.'); unlock('can'); SND.gold(); }
+  else if (it.type === 'problem') { pts = 5; addFloat('Проблема? Решение!', L.J.x, L.J.y - 50, '#2f8f4e'); say('Есть решение. Даже три.'); unlock('problem'); SND.gold(); }
+  else { SND.catch(); hap('light'); }
+  if (G.bloom > 0 && (it.type === 'louse' || it.type === 'gold')) pts *= 2;
+  if (it.type === 'louse' || it.type === 'gold') G.jar++;
+  addScore(pts);
+  addFloat('+' + pts, L.J.x, L.J.y - 26, '#2f6b45');
+  G.streak++;
+  if (G.streak === 10) say('Честно? Неплохо.');
+  else if (G.streak === 25) say('Хорошо ловишь. Почти как я.');
+  else if (G.streak === 50) say('Ладно, признаю. Это красиво.');
+}
+function startFall(it) {
+  const L = LANES[it.lane];
+  it.state = 'fall'; it.vx = -L.side * 35; it.vy = 40;
+}
+function land(it) {
+  it.y = FLOOR_Y;
+  if (it.type === 'louse' || it.type === 'gold') {
+    it.state = 'run'; it.legT = 0;
+    G.esc++; G.streak = 0;
+    addFloat('Сбежала под шкаф!', clamp(it.x, 90, 310), FLOOR_Y - 40, '#c0392b');
+    SND.miss(); hap('error');
+    if (Math.random() < 0.5) say(MISS_LINES[Math.floor(Math.random() * MISS_LINES.length)], 1.8);
+    if (G.esc >= 3 && !G.overAt) G.overAt = G.t + 0.9;
+  } else {
+    it.state = 'splat'; it.life = 1.3;
+    addFloat(it.type === 'can' ? 'Лейка упала. Растения грустят.' : 'Проблема упала. Ну и ладно.', 200, FLOOR_Y - 60, '#6f7d70');
+  }
+}
+
+function startTalk() { G.talk = { t: 0, idx: -1 }; SND.talk(); hap('light'); }
+function startInterview() { mode = 'cut'; G.cut = { t: 0 }; SND.talk(); }
+function finishInterview() {
+  unlock('interview');
+  if (G.esc > 0) { G.esc--; addFloat('+1 жизнь! Новенькая в команде', 200, 430, '#2f8f4e'); }
+  else { G.score += 3; addFloat('Новенькая в команде! +3', 200, 430, '#2f8f4e'); }
+  G.cut = null; mode = 'play'; G.lastInput = G.t;
+}
+function goBed(reason) {
+  mode = 'bed'; G.bed = { reason, taps: 0 };
+  if (reason === 'idle') { unlock('bed'); say('Я прилегла. Это моё любимое занятие.', 3); }
+  SND.soft();
+}
+function bedTap() {
+  if (G.bed.reason === 'idle' && G.bed.taps === 0) { G.bed.taps = 1; say('Ещё пять минуточек...', 2.2); return; }
+  const wasIdle = G.bed.reason === 'idle';
+  mode = 'play'; G.bed = null; G.lastInput = G.t;
+  if (wasIdle) say('Встала. Но это временно.', 2);
+}
+function opinion() {
+  G.headTaps++;
+  const line = G.headTaps === 7 ? 'Ты меня заговорить решил? Это мой приём.' : OPINIONS[(G.opIdx++) % OPINIONS.length];
+  say(line, 2.6); unlock('opinion');
+}
+function hitSpider() {
+  const s = G.spider; s.st = 'up'; s.t = 0; s.hit = true;
+  addScore(3); addFloat('Бывших не бывает! +3', clamp(s.x, 110, 290), s.y + 40, '#6b3fa0');
+  unlock('spider'); SND.gold(); hap('success');
+}
+function hitLizard() {
+  const z = G.lizard; z.hit = true; z.spd = 280;
+  addScore(3); addFloat('Ящерица передаёт привет! +3', clamp(z.x, 120, 280), FLOOR_Y - 20, '#3c8a3a');
+  unlock('lizard'); SND.gold(); hap('success');
+}
+function setLane(i) { G.lane = i; }
+
+/* ---------- обновление ---------- */
+function update(dt) {
+  T += dt;
+  for (const f of G.floats) { f.life -= dt; f.y -= 26 * dt; }
+  G.floats = G.floats.filter(f => f.life > 0);
+  if (mode === 'cut') { G.cut.t += dt; if (G.cut.t >= 4.3) finishInterview(); return; }
+  if (mode !== 'play') return;
+
+  const gdt = dt; G.t += gdt;
+  if (G.talk) {
+    G.talk.t += gdt;
+    const tt = G.talk.t, idx = Math.floor((tt - 1.3) / 1.45);
+    if (tt > 1.3 && idx !== G.talk.idx && idx < TALK_LINES.length) { G.talk.idx = idx; say(TALK_LINES[idx], 1.6); }
+    const mins = Math.floor(clamp(tt / TALK_DUR, 0, 1) * 252);
+    G.banner = { title: 'Разговор на минутку', sub: 'идёт уже ' + Math.floor(mins / 60) + ' ч ' + (mins % 60) + ' мин', until: T + 0.2 };
+    if (tt >= TALK_DUR) {
+      G.talk = null; say('Ой. А о чём ты хотел спросить?', 2.6);
+      setBanner('Разговор длился 4 ч 12 мин', 'как обычно', 2.6); unlock('talk'); G.nextTalk = G.t + rand(40, 55);
+    }
+  } else if (G.t >= G.nextTalk && !G.overAt) startTalk();
+
+  const sdt = gdt * (G.talk ? 0.35 : 1);
+  G.it += sdt;
+  if (!G.overAt && G.it >= G.nextSpawn) {
+    const s = G.score, dur = Math.max(1.3, 3.1 - s * 0.032), gap = Math.max(0.52, 1.6 - s * 0.021);
+    if (G.it + dur < G.lastArrive + 0.34) G.nextSpawn = G.lastArrive + 0.34 - dur;
+    else { spawnItem(dur); G.lastArrive = G.it + dur; G.nextSpawn = G.it + gap * rand(0.75, 1.25); }
+  }
+
+  for (const it of G.items) {
+    const L = LANES[it.lane];
+    if (it.state === 'roll') {
+      it.u += sdt / it.dur;
+      if (it.u >= 1) { it.x = L.E.x; it.y = L.E.y; if (G.lane === it.lane) catchItem(it); else startFall(it); continue; }
+      const p = pathPos(L, it.u), mv = Math.hypot(p.x - it.x, p.y - it.y);
+      it.x = p.x; it.y = p.y; it.ang += -L.side * mv / 9;
+      it.rot = it.u < 0.18 ? it.rot + sdt * 6 : (L.side < 0 ? L.slope : L.slope - Math.PI);
+    } else if (it.state === 'drop') {
+      it.k += sdt / 0.12;
+      it.x = lerp(it.fx, L.J.x, Math.min(1, it.k)); it.y = lerp(it.fy, L.J.y - 6, Math.min(1, it.k));
+      if (it.k >= 1) { it.dead = true; G.jarWob = 1; }
+    } else if (it.state === 'fall') {
+      it.vy += 1100 * sdt; it.x += it.vx * sdt; it.y += it.vy * sdt; it.ang += 9 * sdt * -L.side; it.rot += 4 * sdt;
+      if (it.y >= FLOOR_Y) land(it);
+    } else if (it.state === 'run') {
+      it.x += it.dir * 95 * sdt; it.legT += sdt * 22;
+      if (it.x < 10 || it.x > 390) it.dead = true;
+    } else if (it.state === 'splat') {
+      it.life -= sdt; if (it.life <= 0) it.dead = true;
+    }
+  }
+  G.items = G.items.filter(i => !i.dead);
+
+  if (!G.spider && G.t >= G.nextSpider && !G.talk) {
+    G.spider = { x: Math.random() < 0.5 ? 160 : 240, y: 40, st: 'down', t: 0 };
+  }
+  if (G.spider) {
+    const s = G.spider; s.t += gdt;
+    if (s.st === 'down') { s.y = lerp(40, 100, Math.min(1, s.t)); if (s.t >= 1) { s.st = 'hang'; s.t = 0; } }
+    else if (s.st === 'hang') { s.y = 100 + Math.sin(T * 3) * 3; if (s.t >= 5) { s.st = 'up'; s.t = 0; } }
+    else { s.y -= gdt * 160; if (s.y < -30) { G.spider = null; G.nextSpider = G.t + rand(45, 70); } }
+  }
+  if (!G.lizard && G.t >= G.nextLizard && !G.talk) {
+    const dir = Math.random() < 0.5 ? 1 : -1;
+    G.lizard = { x: dir > 0 ? -40 : 440, dir, spd: 105, legT: 0, hit: false };
+  }
+  if (G.lizard) {
+    const z = G.lizard; z.x += z.dir * z.spd * gdt; z.legT += gdt * 16;
+    if (z.x < -60 || z.x > 460) { G.lizard = null; G.nextLizard = G.t + rand(50, 80); }
+  }
+  G.bloom = Math.max(0, G.bloom - gdt);
+  G.jarWob = Math.max(0, G.jarWob - gdt * 4);
+
+  if (G.pendingInterview && !G.overAt) { G.pendingInterview = false; startInterview(); return; }
+  if (G.overAt && G.t >= G.overAt) { gameOver(); return; }
+  if (!G.talk && !G.overAt && G.t - G.lastInput > 9) goBed('idle');
+}
+
+/* ---------- рисование: помощники ---------- */
+function rr(x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function circle(x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); }
+function wrap(text, maxW) {
+  const words = text.split(' '), lines = []; let cur = '';
+  for (const w of words) { const t = cur ? cur + ' ' + w : w; if (ctx.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; }
+  if (cur) lines.push(cur); return lines;
+}
+function bubble(text, cx, top, tx, ty, maxW) {
+  ctx.font = '700 13px ' + FF;
+  const lines = wrap(text, maxW || 210);
+  const w = Math.max(...lines.map(l => ctx.measureText(l).width)) + 22, h = lines.length * 17 + 14;
+  const x = clamp(cx - w / 2, 6, W - 6 - w);
+  ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#24452f'; ctx.lineWidth = 1.6;
+  rr(x, top, w, h, 12); ctx.fill(); ctx.stroke();
+  const bx = clamp(tx, x + 16, x + w - 16), down = ty > top + h, ey = down ? top + h : top;
+  ctx.beginPath(); ctx.moveTo(bx - 7, ey); ctx.lineTo(tx, ty); ctx.lineTo(bx + 7, ey); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(bx - 6, down ? ey - 2 : ey, 12, 3);
+  ctx.fillStyle = '#24452f'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  lines.forEach((l, i) => ctx.fillText(l, x + w / 2, top + 19 + i * 17));
+}
+
+function drawBall(x, y, a, gold, s) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(a); if (s) ctx.scale(s, s);
+  const g = ctx.createRadialGradient(-3, -3, 1, 0, 0, 9);
+  g.addColorStop(0, gold ? '#fff3a6' : '#aeb0b8'); g.addColorStop(1, gold ? '#c58f12' : '#585b63');
+  ctx.fillStyle = g; circle(0, 0, 9); ctx.fill();
+  ctx.strokeStyle = gold ? 'rgba(120,80,0,.55)' : 'rgba(35,37,43,.55)'; ctx.lineWidth = 1.2;
+  for (const k of [-5.5, -2, 1.5, 5]) { const w = Math.sqrt(81 - k * k); ctx.beginPath(); ctx.moveTo(-w, k); ctx.quadraticCurveTo(0, k + 2.2, w, k); ctx.stroke(); }
+  ctx.restore();
+  if (gold) {
+    ctx.fillStyle = '#fff6c0';
+    for (let i = 0; i < 2; i++) {
+      const a2 = T * 3 + i * Math.PI, sx = x + Math.cos(a2) * 14, sy = y + Math.sin(a2) * 12, r = 3 + Math.sin(T * 8 + i) * 1;
+      ctx.beginPath(); ctx.moveTo(sx, sy - r); ctx.lineTo(sx + r * .35, sy); ctx.lineTo(sx, sy + r); ctx.lineTo(sx - r * .35, sy); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(sx - r, sy); ctx.lineTo(sx, sy + r * .35); ctx.lineTo(sx + r, sy); ctx.lineTo(sx, sy - r * .35); ctx.closePath(); ctx.fill();
+    }
+  }
+}
+function drawRunner(x, y, dir, legT, s, gold, tie) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(dir * s, s);
+  ctx.strokeStyle = '#3a3c42'; ctx.lineWidth = 1.2;
+  for (let i = 0; i < 7; i++) { const lx = -9 + i * 3, sw = Math.sin(legT + i * 0.9) * 2; ctx.beginPath(); ctx.moveTo(lx, 3); ctx.lineTo(lx + sw, 8.5); ctx.stroke(); }
+  const g = ctx.createLinearGradient(0, -7, 0, 7);
+  g.addColorStop(0, gold ? '#ffe98a' : '#a4a6ad'); g.addColorStop(1, gold ? '#b88412' : '#5a5d65');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 0, 13, 7, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = gold ? 'rgba(120,80,0,.5)' : 'rgba(35,37,43,.5)';
+  for (let i = 0; i < 7; i++) { const lx = -9 + i * 3; ctx.beginPath(); ctx.moveTo(lx, -6.2); ctx.quadraticCurveTo(lx + 1.2, 0, lx, 6.2); ctx.stroke(); }
+  ctx.strokeStyle = '#3a3c42'; ctx.lineWidth = 1.1;
+  ctx.beginPath(); ctx.moveTo(11, -2); ctx.quadraticCurveTo(17, -9, 22, -7); ctx.moveTo(11, 0); ctx.quadraticCurveTo(18, -4, 23, -2);
+  ctx.moveTo(-12, 1); ctx.lineTo(-16, 3); ctx.moveTo(-12, -1); ctx.lineTo(-16, -2); ctx.stroke();
+  ctx.fillStyle = '#16171a'; circle(9, -2.5, 1.1); ctx.fill();
+  if (tie) {
+    ctx.fillStyle = '#d23a3a'; ctx.beginPath(); ctx.moveTo(10, 2); ctx.lineTo(13, 2); ctx.lineTo(12.6, 7); ctx.lineTo(11.5, 8.5); ctx.lineTo(10.4, 7); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#e9d9a8'; ctx.fillRect(-4, 6, 8, 5); ctx.strokeStyle = '#a58b52'; ctx.lineWidth = .6; ctx.strokeRect(-4, 6, 8, 5);
+  }
+  ctx.restore();
+}
+function drawCan(x, y, rot) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+  ctx.strokeStyle = '#1f6f96'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(-2, -7, 6, Math.PI, 0); ctx.stroke();
+  ctx.fillStyle = '#3aa3d4'; rr(-9, -7, 18, 15, 3); ctx.fill();
+  ctx.strokeStyle = '#3aa3d4'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(7, 1); ctx.lineTo(16, -8); ctx.stroke();
+  ctx.fillStyle = '#1f6f96'; circle(16.5, -8.5, 3); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.fillRect(-6, -4, 3, 9);
+  ctx.restore();
+}
+function drawProblem(x, y, rot, label) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot * 0.3);
+  ctx.fillStyle = '#e5484d'; rr(-10, -10, 20, 20, 4); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.font = '900 15px ' + FF; ctx.textAlign = 'center'; ctx.fillText('!', 0, 5.5);
+  ctx.restore();
+  if (label) { ctx.font = '800 9px ' + FF; ctx.fillStyle = '#c0392b'; ctx.textAlign = 'center'; ctx.fillText('проблема', x, y - 15); }
+}
+function drawItem(it) {
+  ctx.save();
+  if (it.state === 'run') {
+    ctx.globalAlpha = it.dir < 0 ? clamp((it.x - 10) / 40, 0, 1) : clamp((390 - it.x) / 40, 0, 1);
+    drawRunner(it.x, it.y - 6, it.dir, it.legT, 1, it.type === 'gold');
+  } else {
+    if (it.state === 'splat') ctx.globalAlpha = clamp(it.life, 0, 1);
+    if (it.type === 'louse' || it.type === 'gold') drawBall(it.x, it.y, it.ang, it.type === 'gold');
+    else if (it.type === 'can') drawCan(it.x, it.y, it.rot);
+    else drawProblem(it.x, it.y, it.rot, it.state === 'roll');
+  }
+  ctx.restore();
+}
+
+/* ---------- рисование: комната ---------- */
+function drawRoom(XL, XR, YT, YB) {
+  const g = ctx.createLinearGradient(0, YT, 0, 548); g.addColorStop(0, '#e6f1e2'); g.addColorStop(1, '#cfe2cb');
+  ctx.fillStyle = g; ctx.fillRect(XL, YT, XR - XL, 548 - YT);
+  ctx.fillStyle = 'rgba(47,107,69,.075)';
+  for (const p of PATTERN) { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.beginPath(); ctx.ellipse(0, 0, 7, 3, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
+  // картина с лотом
+  ctx.fillStyle = '#1f3d32'; rr(176, 72, 48, 42, 2); ctx.fill(); ctx.strokeStyle = '#c9a24a'; ctx.lineWidth = 4; ctx.stroke();
+  ctx.fillStyle = '#e7c873'; ctx.font = '900 9px ' + FF; ctx.textAlign = 'center'; ctx.fillText('ЛОТ №1', 200, 92);
+  ctx.fillRect(193, 99, 14, 3); ctx.fillRect(196, 102, 8, 5);
+  // плинтус и пол
+  ctx.fillStyle = '#f3eee2'; ctx.fillRect(XL, 538, XR - XL, 10); ctx.fillStyle = '#d6cdb9'; ctx.fillRect(XL, 547, XR - XL, 1.5);
+  const fg = ctx.createLinearGradient(0, 548, 0, 604); fg.addColorStop(0, '#b88d62'); fg.addColorStop(1, '#d1a87b');
+  ctx.fillStyle = fg; ctx.fillRect(XL, 548.5, XR - XL, 56);
+  ctx.strokeStyle = 'rgba(110,70,40,.22)'; ctx.lineWidth = 1;
+  for (const y of [561, 576, 592]) { ctx.beginPath(); ctx.moveTo(XL, y); ctx.lineTo(XR, y); ctx.stroke(); }
+  for (let i = -2; i < 12; i++) { const y0 = [548, 561, 576][((i % 3) + 3) % 3], y1 = [561, 576, 592][((i % 3) + 3) % 3], x = i * 41 + (i % 2) * 17;
+    ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1); ctx.stroke(); }
+  // панель
+  ctx.fillStyle = '#27443a'; ctx.fillRect(XL, PANEL_Y, XR - XL, YB - PANEL_Y + 2);
+  ctx.fillStyle = '#1d352d'; ctx.fillRect(XL, PANEL_Y, XR - XL, 3);
+}
+function drawCabinet(side, front) {
+  const x0 = side < 0 ? -4 : W - 62, w = 66;
+  if (front) { ctx.fillStyle = '#7d5c3c'; ctx.fillRect(x0 + 8, 549, 6, 14); ctx.fillRect(x0 + w - 14, 549, 6, 14); return; }
+  ctx.fillStyle = 'rgba(40,25,10,.32)'; ctx.fillRect(x0, 549, w, 13);
+  ctx.fillStyle = '#efe4cf'; rr(x0, 470, w, 80, 4); ctx.fill(); ctx.strokeStyle = '#c3b190'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.strokeStyle = '#d2c3a5'; ctx.lineWidth = 1.5;
+  for (const y of [496, 522]) { ctx.beginPath(); ctx.moveTo(x0 + 6, y); ctx.lineTo(x0 + w - 6, y); ctx.stroke(); }
+  ctx.fillStyle = '#a68a5c'; for (const y of [483, 509, 535]) { circle(x0 + w / 2, y, 2.6); ctx.fill(); }
+  if (side < 0) {
+    // террариум
+    ctx.fillStyle = 'rgba(214,236,248,.5)'; rr(6, 430, 48, 40, 3); ctx.fill(); ctx.strokeStyle = '#7d97a8'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.fillStyle = '#5a4130'; ctx.fillRect(7, 458, 46, 11);
+    ctx.fillStyle = '#5c9e57'; for (const [x, r] of [[14, 5], [24, 4], [44, 6], [36, 3.5]]) { circle(x, 458, r); ctx.fill(); }
+    ctx.strokeStyle = '#3f7f4a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(30, 458); ctx.quadraticCurveTo(27, 445, 33, 438); ctx.moveTo(30, 456); ctx.quadraticCurveTo(36, 448, 40, 446); ctx.stroke();
+    drawRunner(18, 463, 1, T * 3, 0.38, false); drawRunner(42, 464, -1, T * 2 + 1, 0.34, false);
+    ctx.fillStyle = '#7d97a8'; ctx.fillRect(4, 427, 52, 4);
+  } else {
+    // телефон с чатами
+    ctx.fillStyle = '#2a2f36'; rr(352, 436, 22, 34, 4); ctx.fill();
+    ctx.fillStyle = '#a9d8ff'; rr(354.5, 440, 17, 25, 2); ctx.fill();
+    ctx.fillStyle = '#ffffff'; for (let i = 0; i < 3; i++) { rr(356.5, 443 + i * 7, i % 2 ? 9 : 12, 4.5, 2); ctx.fill(); }
+    ctx.fillStyle = '#e5484d'; circle(374, 437, 8); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = '900 7px ' + FF; ctx.textAlign = 'center'; ctx.fillText('99+', 374, 439.5);
+  }
+}
+function drawShelf(L) {
+  const s = L.side, y = 172 + L.level * 150, x0 = s < 0 ? 0 : W - 66, bx = s < 0 ? 10 : W - 10;
+  ctx.strokeStyle = '#7f5634'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(bx, y + 8); ctx.lineTo(bx, y + 28); ctx.lineTo(bx - s * 20, y + 8); ctx.stroke();
+  ctx.fillStyle = '#9b6b43'; ctx.fillRect(x0, y, 66, 8); ctx.fillStyle = '#b98a5d'; ctx.fillRect(x0, y, 66, 2.5);
+  const px = L.pot.x, py = y - 40;
+  ctx.fillStyle = '#cf7550'; ctx.beginPath(); ctx.moveTo(px - 21, py + 9); ctx.lineTo(px + 21, py + 9); ctx.lineTo(px + 17, py + 40); ctx.lineTo(px - 17, py + 40); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#b55f3d'; rr(px - 24, py, 48, 10, 3); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fillRect(px - 15, py + 13, 4, 22);
+}
+function flower(x, y, c) {
+  ctx.fillStyle = c; for (let i = 0; i < 5; i++) { const a = i * 1.2566 + T * 0.4; circle(x + Math.cos(a) * 4, y + Math.sin(a) * 4, 3.2); ctx.fill(); }
+  ctx.fillStyle = '#ffd34d'; circle(x, y, 2.4); ctx.fill();
+}
+function leaf(x, y, a, rx, ry, c) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(20,60,30,.35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, ry * .9); ctx.lineTo(0, -ry * .9); ctx.stroke(); ctx.restore();
+}
+function drawPlants() {
+  const bloom = G.bloom > 0, sway = Math.sin(T * 1.3) * 0.04, tips = [];
+  // монстера, верх слева
+  { const bx = 30, by = 134;
+    for (const [a, len, sz] of [[-1.25, 30, 11], [-0.7, 46, 15], [-0.05, 54, 17], [0.6, 46, 15], [1.05, 34, 12]]) {
+      const aa = a + sway, tx = bx + Math.sin(aa) * len, ty = by - Math.cos(aa) * len;
+      ctx.strokeStyle = '#3b7d47'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(tx, ty); ctx.stroke();
+      leaf(tx, ty, aa, sz * 0.78, sz, '#4f9a5a'); tips.push([tx, ty - sz * .6]);
+    } }
+  // сансевиерия, низ слева
+  { const by = 284;
+    for (const [dx, h, lean] of [[-13, 50, -6], [-6, 70, -2], [1, 62, 3], [8, 74, 5], [14, 46, 9]]) {
+      const x = 30 + dx;
+      ctx.fillStyle = '#3f7f4a'; ctx.strokeStyle = '#c8c56a'; ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.moveTo(x - 4, by); ctx.quadraticCurveTo(x - 3 + lean * .4, by - h * .6, x + lean, by - h); ctx.quadraticCurveTo(x + 3 + lean * .4, by - h * .6, x + 4, by); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(200,220,150,.35)'; ctx.beginPath(); ctx.moveTo(x, by - 8); ctx.lineTo(x + lean * .7, by - h * .8); ctx.stroke();
+      tips.push([x + lean, by - h - 3]);
+    } }
+  // традесканция с плетями, верх справа
+  { const bx = 370, by = 134;
+    for (const [ex, ey, c1x, c1y] of [[396, 232, 404, 160], [384, 250, 392, 180], [360, 200, 350, 160]]) {
+      ctx.strokeStyle = '#3b7d47'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(bx, by); ctx.quadraticCurveTo(c1x, c1y, ex, ey); ctx.stroke();
+      for (let k = 0.25; k <= 1.01; k += 0.25) {
+        const x = (1 - k) * (1 - k) * bx + 2 * (1 - k) * k * c1x + k * k * ex, y = (1 - k) * (1 - k) * by + 2 * (1 - k) * k * c1y + k * k * ey;
+        leaf(x, y, k * 2 + sway, 5.5, 8, k > 0.6 ? '#6bb46a' : '#57a862');
+        if (k > 0.99) tips.push([x, y + 6]);
+      }
+    }
+    for (const a of [-0.6, 0.1, 0.7]) { const tx = bx + Math.sin(a + sway) * 26, ty = by - Math.cos(a + sway) * 26; leaf(tx, ty, a + sway, 7, 10, '#57a862'); tips.push([tx, ty - 8]); } }
+  // пилея, низ справа
+  { const bx = 370, by = 284;
+    for (const [a, len] of [[-1.15, 26], [-0.55, 34], [0, 38], [0.55, 33], [1.05, 25]]) {
+      const aa = a - sway, tx = bx + Math.sin(aa) * len, ty = by - Math.cos(aa) * len;
+      ctx.strokeStyle = '#4c8f4c'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(tx, ty); ctx.stroke();
+      ctx.fillStyle = '#62b05e'; circle(tx, ty, 8.5); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.35)'; circle(tx, ty, 1.6); ctx.fill();
+      tips.push([tx, ty - 7]);
+    } }
+  if (bloom) tips.forEach(([x, y], i) => flower(x, y, ['#f28fb0', '#ffffff', '#ffb3c7', '#f7a35c'][i % 4]));
+}
+function drawPlank(L) {
+  const { P0, P1, n } = L, t = 8;
+  ctx.fillStyle = '#c48d5a'; ctx.beginPath(); ctx.moveTo(P0.x, P0.y); ctx.lineTo(P1.x, P1.y); ctx.lineTo(P1.x - n.x * t, P1.y - n.y * t); ctx.lineTo(P0.x - n.x * t, P0.y - n.y * t); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#8c5d35'; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.strokeStyle = '#e3b37f'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(P0.x, P0.y); ctx.lineTo(P1.x, P1.y); ctx.stroke();
+}
+
+/* ---------- рисование: Даша ---------- */
+function ik(S, Hd, L1, L2, side) {
+  const dx = Hd.x - S.x, dy = Hd.y - S.y; let d = Math.hypot(dx, dy);
+  d = clamp(d, Math.abs(L1 - L2) + 0.5, L1 + L2 - 0.5);
+  const a = Math.atan2(dy, dx), b = Math.acos(clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1));
+  const e1 = { x: S.x + L1 * Math.cos(a + b), y: S.y + L1 * Math.sin(a + b) }, e2 = { x: S.x + L1 * Math.cos(a - b), y: S.y + L1 * Math.sin(a - b) };
+  return e1.x * side > e2.x * side ? e1 : e2;
+}
+function sleeve(S, E, Hd) {
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#8ea9c4'; ctx.lineWidth = 21; ctx.beginPath(); ctx.moveTo(S.x, S.y); ctx.lineTo(E.x, E.y); ctx.lineTo(Hd.x, Hd.y); ctx.stroke();
+  ctx.strokeStyle = '#bcd3e8'; ctx.lineWidth = 17; ctx.beginPath(); ctx.moveTo(S.x, S.y); ctx.lineTo(E.x, E.y); ctx.lineTo(Hd.x, Hd.y); ctx.stroke();
+}
+function drawJar(x, y, a) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+  rr(-18, -12, 36, 40, 9); ctx.fillStyle = 'rgba(214,236,250,.5)'; ctx.fill();
+  ctx.save(); rr(-18, -12, 36, 40, 9); ctx.clip();
+  ctx.fillStyle = '#5a4130'; ctx.fillRect(-18, 16, 36, 14);
+  ctx.fillStyle = '#5c9e57'; for (const [bx, r] of [[-11, 4], [-3, 3], [8, 4.5]]) { circle(bx, 16, r); ctx.fill(); }
+  const n = Math.min(G.jar, 9);
+  for (let i = 0; i < n; i++) { const px = -12 + (i % 5) * 6 + (i >= 5 ? 3 : 0), py = 12 - Math.floor(i / 5) * 7; ctx.fillStyle = '#6d7078'; ctx.beginPath(); ctx.ellipse(px, py, 3.6, 2.4, 0, 0, Math.PI * 2); ctx.fill(); }
+  ctx.restore();
+  ctx.strokeStyle = '#6f8fa6'; ctx.lineWidth = 2; rr(-18, -12, 36, 40, 9); ctx.stroke();
+  ctx.fillStyle = 'rgba(214,236,250,.75)'; rr(-15, -18, 30, 7, 3); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-11, -5); ctx.lineTo(-11, 17); ctx.stroke();
+  ctx.restore();
+}
+function drawDasha(lane) {
+  const L = LANES[lane], side = L.side;
+  // волосы за спиной
+  ctx.fillStyle = '#4a3326';
+  ctx.beginPath(); ctx.moveTo(156, 150); ctx.quadraticCurveTo(140, 210, 150, 268); ctx.quadraticCurveTo(200, 282, 250, 268);
+  ctx.quadraticCurveTo(260, 210, 244, 150); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#8a6648'; ctx.lineWidth = 2;
+  for (const x of [154, 160, 240, 246]) { ctx.beginPath(); ctx.moveTo(x, 170); ctx.quadraticCurveTo(x + (x < 200 ? -4 : 4), 220, x, 262); ctx.stroke(); }
+  // ноги
+  ctx.fillStyle = '#7189ab';
+  ctx.beginPath(); ctx.moveTo(165, 380); ctx.lineTo(199, 380); ctx.lineTo(197, 550); ctx.lineTo(171, 550); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(201, 380); ctx.lineTo(235, 380); ctx.lineTo(229, 550); ctx.lineTo(203, 550); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(178, 400); ctx.lineTo(180, 536); ctx.moveTo(222, 400); ctx.lineTo(220, 536); ctx.stroke();
+  ctx.fillStyle = '#8fa5c4'; ctx.fillRect(170, 538, 28, 12); ctx.fillRect(202, 538, 28, 12);
+  ctx.fillStyle = '#f2f2ef'; ctx.fillRect(173, 550, 22, 6); ctx.fillRect(205, 550, 22, 6);
+  for (const [x, dx] of [[183, -3], [217, 3]]) {
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(x + dx, 560, 19, 8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#c9c9c4'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = '#d9d9d4'; ctx.fillRect(x + dx - 18, 563, 36, 3);
+  }
+  // худи
+  ctx.fillStyle = '#bcd3e8'; ctx.strokeStyle = '#8ea9c4'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(172, 246); ctx.lineTo(228, 246); ctx.quadraticCurveTo(244, 248, 246, 268); ctx.lineTo(248, 372);
+  ctx.quadraticCurveTo(248, 384, 236, 384); ctx.lineTo(164, 384); ctx.quadraticCurveTo(152, 384, 152, 372); ctx.lineTo(154, 268);
+  ctx.quadraticCurveTo(156, 248, 172, 246); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#adc5dd'; rr(153, 368, 94, 16, 6); ctx.fill();
+  ctx.fillStyle = '#b2cae1'; ctx.strokeStyle = '#94afca'; ctx.beginPath(); ctx.moveTo(172, 322); ctx.lineTo(228, 322); ctx.lineTo(236, 362); ctx.lineTo(164, 362); ctx.closePath(); ctx.fill(); ctx.stroke();
+  // шея и капюшон
+  ctx.fillStyle = '#e8c1a6'; ctx.fillRect(191, 192, 18, 58);
+  ctx.fillStyle = '#adc6de'; ctx.strokeStyle = '#8ea9c4'; ctx.beginPath(); ctx.ellipse(200, 248, 34, 12, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#e8c1a6'; ctx.beginPath(); ctx.ellipse(200, 244, 12, 5, 0, 0, Math.PI); ctx.fill();
+  ctx.strokeStyle = '#f5f7fa'; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(193, 254); ctx.lineTo(191, 292); ctx.moveTo(207, 254); ctx.lineTo(209, 294); ctx.stroke();
+  // пряди волос на груди
+  ctx.lineCap = 'round';
+  for (const s of [-1, 1]) {
+    const x = 200 + s * 33;
+    for (const [o, len, c, w] of [[-7, 92, '#4a3326', 6], [-3, 112, '#5a3f2e', 6], [1, 104, '#c7a27a', 4], [5, 118, '#4a3326', 6], [8, 96, '#d9b98f', 3], [11, 84, '#5a3f2e', 5]]) {
+      const x0 = x + s * o, wave = Math.sin(T * 1.4 + o) * 1.5;
+      ctx.strokeStyle = c; ctx.lineWidth = w;
+      ctx.beginPath(); ctx.moveTo(x0, 190); ctx.bezierCurveTo(x0 + s * 6, 190 + len * .35, x0 - s * 5 + wave, 190 + len * .7, x0 - s * 2 + wave, 190 + len); ctx.stroke();
+    }
+  }
+  // рука в бок
+  const fS = { x: 200 - side * 36, y: 258 }, fE = { x: 200 - side * 64, y: 316 }, fH = { x: 200 - side * 44, y: 362 };
+  sleeve(fS, fE, fH); ctx.fillStyle = '#e8c1a6'; circle(fH.x, fH.y, 7); ctx.fill();
+  // голова
+  if (headImg.complete && headImg.naturalWidth) {
+    const hw = 112, hh = hw * headImg.naturalHeight / headImg.naturalWidth;
+    ctx.save(); ctx.translate(200, 208); ctx.rotate(side * 0.05 + Math.sin(T * 1.6) * 0.015);
+    ctx.drawImage(headImg, -hw / 2, -74, hw, hh); ctx.restore();
+  }
+  // рука с банкой
+  const nS = { x: 200 + side * 36, y: 258 }, nH = { x: L.J.x - side * 16, y: L.J.y + 4 };
+  const nE = ik(nS, nH, 72, 72, side);
+  sleeve(nS, nE, nH);
+  drawJar(L.J.x, L.J.y, side * 0.18 + Math.sin(T * 30) * 0.08 * G.jarWob);
+  ctx.fillStyle = '#e8c1a6'; circle(nH.x, nH.y, 7); ctx.fill();
+}
+
+/* ---------- рисование: гости ---------- */
+function drawSpider() {
+  const s = G.spider; if (!s) return;
+  ctx.strokeStyle = 'rgba(60,60,60,.7)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(s.x, 62); ctx.lineTo(s.x, s.y - 8); ctx.stroke();
+  ctx.strokeStyle = '#1e1e22'; ctx.lineWidth = 1.8;
+  for (const k of [-1, 1]) for (let i = 0; i < 4; i++) {
+    const a = -0.9 + i * 0.6, wig = Math.sin(T * 6 + i) * 1.5;
+    ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.quadraticCurveTo(s.x + k * 10, s.y - 8 + i * 5, s.x + k * (15 + wig), s.y + a * 10 + 4); ctx.stroke();
+  }
+  ctx.fillStyle = '#2a2a30'; circle(s.x, s.y, 8.5); ctx.fill(); circle(s.x, s.y + 9, 5.5); ctx.fill();
+  ctx.fillStyle = '#fff'; circle(s.x - 2, s.y + 9, 1.6); circle(s.x + 2, s.y + 9, 1.6); ctx.fill();
+  if (s.st === 'hang' && !s.hit) { const cx = s.x < 200 ? 64 : 336; bubble('Привет, я бывший питомец. Просто проведать.', cx, 66, s.x - (s.x < 200 ? 14 : -14), s.y, 104); }
+}
+function drawLizard() {
+  const z = G.lizard; if (!z) return;
+  const y = 586;
+  ctx.save(); ctx.translate(z.x, y); ctx.scale(z.dir, 1);
+  ctx.strokeStyle = '#4c9440'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-14, 0); ctx.quadraticCurveTo(-30, Math.sin(z.legT * .5) * 6, -42, 2); ctx.stroke();
+  ctx.lineWidth = 3;
+  for (const [lx, ph] of [[-8, 0], [8, Math.PI]]) {
+    const sw = Math.sin(z.legT + ph) * 4;
+    ctx.beginPath(); ctx.moveTo(lx, 0); ctx.lineTo(lx + sw, -8); ctx.moveTo(lx, 0); ctx.lineTo(lx - sw, 8); ctx.stroke();
+  }
+  ctx.fillStyle = '#5aa64a'; ctx.beginPath(); ctx.ellipse(0, 0, 16, 6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(18, 0, 7, 5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#e9f0a8'; for (const x of [-8, -2, 4]) { circle(x, -1, 1.4); ctx.fill(); }
+  ctx.fillStyle = '#111'; circle(21, -2, 1.3); ctx.fill();
+  ctx.restore();
+  if (!z.hit && z.x > 20 && z.x < 380) bubble('Я тоже бывшая!', clamp(z.x, 70, 330), 520, z.x, 578, 140);
+}
+function drawCut() {
+  const t = G.cut.t, x = t < 1.2 ? lerp(440, 300, t / 1.2) : 300, hop = t > 3.0 ? Math.abs(Math.sin((t - 3) * 9)) * 12 : 0;
+  drawRunner(x, FLOOR_Y - 16 - hop, -1, t < 1.2 ? t * 20 : 0, 2.3, false, true);
+  if (t < 1.4) bubble('Здравствуйте! Я на собеседование.', 300, 470, 300, 528, 150);
+  else if (t < 3.0) bubble('Проходи. Рассказывай подробно, у нас три часа.', 200, 66, 200, 124);
+  else bubble('Берём!', 200, 80, 200, 124);
+  drawPill('Собеседование', 'Даша нанимает новенькую', 446);
+}
+function drawBed() {
+  ctx.fillStyle = 'rgba(16,26,48,.55)'; ctx.fillRect(-2000, -2000, 4400, 2000 + PANEL_Y);
+  ctx.fillStyle = '#7a5236'; rr(62, 432, 18, 160, 4); ctx.fill();
+  ctx.fillStyle = '#6b4730'; ctx.fillRect(80, 528, 256, 46); ctx.fillRect(84, 574, 8, 18); ctx.fillRect(326, 574, 8, 18);
+  ctx.fillStyle = '#f7f4ee'; rr(80, 500, 258, 32, 6); ctx.fill();
+  ctx.fillStyle = '#ffffff'; rr(86, 484, 70, 28, 12); ctx.fill(); ctx.strokeStyle = '#ddd8cc'; ctx.lineWidth = 1.5; ctx.stroke();
+  if (headImg.complete && headImg.naturalWidth) {
+    const hw = 92, hh = hw * headImg.naturalHeight / headImg.naturalWidth;
+    ctx.save(); ctx.translate(126, 486); ctx.rotate(-1.45); ctx.drawImage(headImg, -hw / 2, -hh * 0.55, hw, hh); ctx.restore();
+  }
+  ctx.fillStyle = '#8fbf9a'; ctx.beginPath(); ctx.moveTo(150, 530); ctx.quadraticCurveTo(152, 490, 190, 488); ctx.quadraticCurveTo(250, 478, 300, 494);
+  ctx.quadraticCurveTo(336, 500, 338, 530); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 3; for (let x = 176; x < 330; x += 22) { ctx.beginPath(); ctx.moveTo(x, 494); ctx.lineTo(x - 6, 528); ctx.stroke(); }
+  ctx.fillStyle = '#f3e6c4'; ctx.textAlign = 'center';
+  for (let i = 0; i < 3; i++) { const k = (T * 0.6 + i / 3) % 1; ctx.globalAlpha = 1 - k; ctx.font = '900 ' + (14 + i * 4) + 'px ' + FF; ctx.fillText('z', 112 - k * 40 - i * 6, 462 - k * 70); }
+  ctx.globalAlpha = 1;
+  if (G.bed.reason === 'idle') drawPill('Даша прилегла', G.bed.taps ? 'Тапни ещё раз' : 'Любимое занятие. Тапни, чтобы разбудить.', 360);
+  else drawPill('Пауза. Даша лежит.', 'Тапни, чтобы продолжить', 360);
+}
+
+/* ---------- рисование: интерфейс ---------- */
+function drawPill(title, sub, y) {
+  ctx.font = '800 14px ' + FF; let w = ctx.measureText(title).width;
+  if (sub) { ctx.font = '600 12px ' + FF; w = Math.max(w, ctx.measureText(sub).width); }
+  w += 30; const h = sub ? 46 : 32, x = 200 - w / 2;
+  ctx.fillStyle = 'rgba(28,48,36,.92)'; rr(x, y, w, h, 15); ctx.fill();
+  ctx.textAlign = 'center'; ctx.fillStyle = '#ffffff'; ctx.font = '800 14px ' + FF; ctx.fillText(title, 200, y + 20);
+  if (sub) { ctx.fillStyle = '#cfe6d3'; ctx.font = '600 12px ' + FF; ctx.fillText(sub, 200, y + 37); }
+}
+function drawHUD() {
+  ctx.fillStyle = 'rgba(255,251,240,.92)'; rr(8, 8, 384, 50, 16); ctx.fill(); ctx.strokeStyle = 'rgba(47,80,58,.18)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.save(); ctx.translate(28, 33); ctx.scale(0.55, 0.55); ctx.translate(0, -6);
+  rr(-18, -12, 36, 40, 9); ctx.fillStyle = 'rgba(190,220,240,.8)'; ctx.fill(); ctx.strokeStyle = '#6f8fa6'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.fillStyle = '#5a4130'; ctx.fillRect(-16, 14, 32, 12); ctx.fillStyle = '#6d7078'; ctx.beginPath(); ctx.ellipse(0, 8, 7, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  ctx.textAlign = 'left'; ctx.fillStyle = '#24452f'; ctx.font = '900 24px ' + FF; ctx.fillText(String(G.score), 46, 38);
+  ctx.font = '600 11px ' + FF; ctx.fillStyle = '#6f7d70'; ctx.fillText('рекорд ' + Math.max(best, G.score), 46, 52);
+  ctx.textAlign = 'center'; ctx.font = '800 10px ' + FF; ctx.fillStyle = '#6f7d70'; ctx.fillText('СБЕЖАЛИ', 200, 24);
+  for (let i = 0; i < 3; i++) {
+    const x = 176 + i * 24, y = 41;
+    if (i < G.esc) drawBall(x, y, 0.3, false, 0.8);
+    else { ctx.strokeStyle = '#b7c2b4'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]); circle(x, y, 7); ctx.stroke(); ctx.setLineDash([]); }
+  }
+  for (const [x, icon] of [[322, muted ? '🔇' : '🔊'], [366, '🛏️']]) {
+    ctx.fillStyle = '#e6efe2'; circle(x, 33, 18); ctx.fill(); ctx.strokeStyle = '#b9cdb7'; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.font = '18px ' + FF; ctx.fillStyle = '#24452f'; ctx.fillText(icon, x, 39.5);
+  }
+}
+function drawPanel() {
+  const ang = [-2.356, 2.356, -0.785, 0.785];
+  for (let i = 0; i < 4; i++) {
+    const [x, y] = BTN[i], on = G.lane === i && mode !== 'bed';
+    ctx.fillStyle = on ? '#f2c14e' : '#3d7a57'; circle(x, y, 27); ctx.fill();
+    ctx.strokeStyle = on ? '#fff2c4' : '#5a9a73'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang[i]); ctx.strokeStyle = on ? '#3b2a07' : '#eaf5ec'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(-9, 0); ctx.lineTo(9, 0); ctx.moveTo(2, -7); ctx.lineTo(9, 0); ctx.lineTo(2, 7); ctx.stroke(); ctx.restore();
+  }
+  ctx.textAlign = 'center'; ctx.fillStyle = '#f3e6c4'; ctx.font = '900 16px ' + FF; ctx.fillText('ДАША ЛОВИТ', 200, 652); ctx.fillText('МОКРИЦ', 200, 671);
+  ctx.font = '600 11px ' + FF; ctx.fillStyle = 'rgba(243,230,196,.6)'; ctx.fillText('с днём рождения!', 200, 690);
+}
+function drawNote() {
+  const k = G.talk.t, slide = Math.min(1, k * 5), y = lerp(-40, 70, slide);
+  ctx.fillStyle = '#ffffff'; rr(40, y, 320, 44, 12); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.12)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.fillStyle = '#5b8def'; circle(64, y + 22, 13); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.font = '800 13px ' + FF; ctx.textAlign = 'center'; ctx.fillText('К', 64, y + 27);
+  ctx.textAlign = 'left'; ctx.fillStyle = '#24452f'; ctx.font = '800 12px ' + FF; ctx.fillText('Коллега', 86, y + 18);
+  ctx.fillStyle = '#3b4a3e'; ctx.font = '600 13px ' + FF; ctx.fillText('Даш, есть минутка?', 86, y + 35);
+}
+
+function draw() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * offX, dpr * offY);
+  const XL = -offX / scale, XR = (vw - offX) / scale, YT = -offY / scale, YB = (vh - offY) / scale;
+  ctx.textBaseline = 'alphabetic';
+  drawRoom(XL, XR, YT, YB);
+  drawCabinet(-1, false); drawCabinet(1, false);
+  for (const L of LANES) drawShelf(L);
+  drawPlants();
+  for (const L of LANES) drawPlank(L);
+  for (const it of G.items) if (it.state === 'run' || it.state === 'splat' || it.state === 'fall') drawItem(it);
+  drawCabinet(-1, true); drawCabinet(1, true);
+  if (mode !== 'bed') drawDasha(G.lane);
+  for (const it of G.items) if (it.state === 'roll' || it.state === 'drop') drawItem(it);
+  if (G.talk) { ctx.fillStyle = 'rgba(255,190,110,.10)'; ctx.fillRect(XL, YT, XR - XL, PANEL_Y - YT); }
+  drawLizard(); drawSpider();
+  if (mode === 'bed') drawBed();
+  drawHUD(); drawPanel();
+  if (mode === 'cut') drawCut();
+  for (const f of G.floats) {
+    ctx.globalAlpha = clamp(f.life * 1.6, 0, 1); ctx.font = '900 17px ' + FF; ctx.textAlign = 'center';
+    ctx.lineWidth = 4; ctx.strokeStyle = '#ffffff'; ctx.lineJoin = 'round'; ctx.strokeText(f.text, f.x, f.y);
+    ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y); ctx.globalAlpha = 1;
+  }
+  if (mode !== 'cut' && mode !== 'bed' && G.banner && T < G.banner.until) drawPill(G.banner.title, G.banner.sub, 446);
+  if (G.say && T < G.say.until && mode !== 'cut') {
+    if (mode === 'bed') bubble(G.say.text, 262, 418, 160, 478, 190); else bubble(G.say.text, 200, 66, 200, 124);
+  }
+  if (G.talk && G.talk.t < 1.4) drawNote();
+  if (G.toast && T < G.toast.until) {
+    ctx.font = '800 12px ' + FF; const w = ctx.measureText(G.toast.text).width + 44, x = 200 - w / 2, y = 500;
+    ctx.fillStyle = '#f2c14e'; rr(x, y, w, 30, 15); ctx.fill(); ctx.strokeStyle = '#b8892a'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = '#3b2a07'; ctx.textAlign = 'center'; ctx.fillText('🎁 ' + G.toast.text, 200, y + 19.5);
+  }
+}
+
+/* ---------- экраны ---------- */
+function verdict(s) {
+  if (s < 10) return 'Честно? Мокрицы разбежались, а ты нет. Давай ещё раз.';
+  if (s < 25) return 'Нормально. Но я бы поймала больше и красивее.';
+  if (s < 50) return 'Хорошо. Беру тебя на испытательный срок.';
+  if (s < 100) return 'Отлично. Принята без испытательного срока.';
+  return 'Всё, теперь ты главная по мокрицам. А я пошла лежать.';
+}
+function fillMenu() {
+  const u = inTG && tgw.initDataUnsafe && tgw.initDataUnsafe.user, name = u && u.first_name ? u.first_name : '';
+  let g = 'Помоги Даше собрать мокриц.';
+  if (/^(даш|дар|dash|dar)/i.test(name)) g = 'Именинница в игре! С днём рождения! 🎉';
+  else if (name) g = 'Привет, ' + name + '! Помоги Даше собрать мокриц.';
+  $('greet').textContent = g;
+  $('menuSecrets').textContent = found.size ? 'Сюрпризов найдено: ' + found.size + ' из ' + SECRETS.length : 'В игре спрятано ' + SECRETS.length + ' сюрпризов. Найдёшь все?';
+}
+function gameOver() {
+  mode = 'over';
+  const prev = best; if (G.score > best) { best = G.score; store.set('dlm_best', String(best)); }
+  $('verdict').textContent = verdict(G.score);
+  $('ovScore').textContent = G.score + ' ' + plural(G.score, ['очко', 'очка', 'очков']);
+  $('ovJar').textContent = 'Мокриц в банке: ' + G.jar;
+  const rec = $('ovBest');
+  if (G.score > prev && G.score > 0) { rec.textContent = 'Новый рекорд!'; rec.className = 'rec'; } else { rec.textContent = 'Рекорд: ' + best; rec.className = ''; }
+  $('secTitle').textContent = 'Сюрпризы: ' + found.size + ' из ' + SECRETS.length;
+  const chips = $('chips'); chips.innerHTML = '';
+  for (const [id, name] of SECRETS) { const c = document.createElement('span'); c.className = 'chip' + (found.has(id) ? '' : ' off'); c.textContent = found.has(id) ? name : '???'; chips.appendChild(c); }
+  const left = SECRETS.filter(s => !found.has(s[0]));
+  $('tip').textContent = left.length ? 'Подсказка: ' + left[Math.floor(Math.random() * left.length)][2] : 'Все сюрпризы найдены. Дарья Андреевна довольна. Честно.';
+  $('over').classList.add('on'); hap('warning');
+}
+function start() {
+  newGame(); mode = 'play';
+  $('menu').classList.remove('on'); $('over').classList.remove('on');
+  ac();
+}
+$('startBtn').addEventListener('click', start);
+$('againBtn').addEventListener('click', start);
+if (inTG) { $('closeBtn').style.display = 'block'; $('closeBtn').addEventListener('click', () => tgw.close()); }
+
+/* ---------- управление ---------- */
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault(); ac();
+  const lx = (e.clientX - offX) / scale, ly = (e.clientY - offY) / scale;
+  if (mode === 'bed') { bedTap(); return; }
+  if (mode === 'cut') { if (G.cut.t > 1.4 && G.cut.t < 3.0) G.cut.t = 3.0; return; }
+  if (mode !== 'play') return;
+  G.lastInput = G.t;
+  if (dist(lx, ly, 322, 33) < 22) { muted = !muted; store.set('dlm_mute', muted ? '1' : '0'); return; }
+  if (dist(lx, ly, 366, 33) < 22) { goBed('pause'); return; }
+  if (G.spider && G.spider.st !== 'up' && dist(lx, ly, G.spider.x, G.spider.y + 4) < 30) { hitSpider(); return; }
+  if (G.lizard && !G.lizard.hit && dist(lx, ly, G.lizard.x, 586) < 34) { hitLizard(); return; }
+  if (dist(lx, ly, 200, 178) < 44) { opinion(); return; }
+  for (let i = 0; i < 4; i++) if (dist(lx, ly, BTN[i][0], BTN[i][1]) < 36) { setLane(i); return; }
+  const side = lx < 200 ? 0 : 2, level = ly > PANEL_Y ? (ly < 662 ? 0 : 1) : (ly < 316 ? 0 : 1);
+  setLane(side + level);
+});
+cv.addEventListener('contextmenu', e => e.preventDefault());
+window.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if ((mode === 'menu' || mode === 'over') && (k === ' ' || k === 'enter')) { e.preventDefault(); start(); return; }
+  if (mode === 'bed') { bedTap(); return; }
+  if (mode !== 'play') return;
+  G.lastInput = G.t;
+  const map = { q: 0, 'й': 0, a: 1, 'ф': 1, p: 2, 'з': 2, l: 3, 'д': 3, '7': 0, '1': 1, '9': 2, '3': 3 };
+  if (k in map) setLane(map[k]);
+  else if (k === 'arrowleft') setLane(G.lane % 2);
+  else if (k === 'arrowright') setLane(2 + G.lane % 2);
+  else if (k === 'arrowup') setLane(G.lane < 2 ? 0 : 2);
+  else if (k === 'arrowdown') setLane(G.lane < 2 ? 1 : 3);
+  else if (k === ' ' || k === 'escape') goBed('pause');
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') goBed('pause'); });
+
+/* ---------- Telegram ---------- */
+if (inTG) {
+  try { tgw.ready(); tgw.expand(); } catch (e) {}
+  try { tgw.setHeaderColor('#27443a'); tgw.setBackgroundColor('#27443a'); } catch (e) {}
+  try { if (tgw.disableVerticalSwipes) tgw.disableVerticalSwipes(); } catch (e) {}
+  try { tgw.onEvent('viewportChanged', resize); } catch (e) {}
+}
+fillMenu();
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  update(dt); draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
